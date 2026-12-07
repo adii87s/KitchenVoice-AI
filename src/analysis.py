@@ -294,6 +294,7 @@ def improvement_recommendations(analysed: pd.DataFrame, min_mentions: int = 2) -
 
 POSITIVE_ASPECT_PATTERNS: dict[str, tuple[str, ...]] = {
     "Food taste & freshness": ("delicious", "tasty", "great taste", "fresh ingredients", "homemade taste", "homemade flavour", "homemade flavor", "balanced flavour", "balanced flavor", "loved the flavour", "loved the flavor", "full of flavour", "full of flavor"),
+    "Seasoning balance": ("salt level was perfect", "seasoning was perfect", "perfectly seasoned", "well seasoned", "spice level was perfect"),
     "Packaging quality": ("packaging was neat", "nicely packed", "packed well", "sealed well", "clean container", "containers were properly sealed", "packaging was excellent"),
     "Portion satisfaction": ("generous portion", "generous serving", "good portion", "good quantity", "enough quantity", "portion size was filling", "filling portion"),
     "Value for money": ("worth the money", "worth the price", "good value", "price felt fair", "fair price", "value for money", "affordable"),
