@@ -140,6 +140,7 @@ insights = build_insights(analysed)
 summary = theme_summary(analysed)
 counts = sentiment_counts(analysed)
 products = product_summary(analysed)
+strengths = product_strength_summary(analysed)
 issues = issue_summary(analysed)
 recommendations = improvement_recommendations(analysed)
 
@@ -221,6 +222,18 @@ with menu_tab:
         st.info("Add a dish/product column to your review file to compare menu items.")
 
     st.divider()
+    st.subheader("What customers appreciate by dish")
+    if strengths.empty:
+        st.info("No clear positive phrase was detected yet. This section only counts explicit praise such as 'fresh', 'delicious', 'sealed well' or 'salt level was perfect'.")
+    else:
+        st.dataframe(strengths[["product", "aspect", "reviews"]], use_container_width=True, hide_index=True)
+        with st.expander("Read positive review evidence"):
+            for _, strength_row in strengths.iterrows():
+                st.markdown(f"**{strength_row['product']} · {strength_row['aspect']} · {strength_row['reviews']} review(s)**")
+                for example in strength_row["examples"]:
+                    st.markdown(f"> {example}")
+
+    st.divider()
     st.subheader("What should the kitchen improve?")
     st.write("These are repeated complaint patterns from the uploaded reviews, grouped by the dish they refer to.")
     if recommendations:
@@ -249,6 +262,11 @@ with menu_tab:
             m1.metric("Reviews", int(row["reviews"]))
             m2.metric("Average rating", f"{row['avg_rating']:.2f}/5" if pd.notna(row["avg_rating"]) else "No ratings")
             m3.metric("Negative review share", f"{row['negative_share']:.1f}%")
+        selected_strengths = strengths[strengths["product"] == selected_product] if not strengths.empty else strengths
+        if not selected_strengths.empty:
+            st.markdown("**What customers explicitly liked about this dish**")
+            for _, strength_row in selected_strengths.iterrows():
+                st.markdown(f"- {strength_row['aspect']} · {strength_row['reviews']} positive review(s)")
         if selected_product_issues.empty:
             st.success("No specific recurring complaint was detected for this dish.")
         else:
