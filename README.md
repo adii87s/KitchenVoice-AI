@@ -2,7 +2,7 @@
 
 **Turn customer reviews into better decisions and clearer customer trust.**
 
-KitchenVoice AI is an evidence-first prototype for a cloud kitchen or small food business. Upload a CSV/Excel file of reviews, inspect transparent sentiment and theme classifications, review evidence-backed findings, record human corrections, and generate a one-page customer-facing HTML page.
+KitchenVoice AI is an evidence-first review intelligence prototype for a cloud kitchen or small food business. Upload a CSV/Excel file, watch the post-upload processing stages, compare menu items, identify repeated food-quality issues (including salt and seasoning feedback), inspect review evidence, chat with an OpenAI-powered assistant, record human corrections, and generate a one-page customer-facing HTML page.
 
 > **Important demo-data note:** `data/sample_reviews.csv` contains fictional sample reviews created only to demonstrate the workflow. They are not Zomato reviews and must never be presented as real customer feedback. Replace them with reviews you have permission to use before making business claims.
 
@@ -11,10 +11,10 @@ KitchenVoice AI is an evidence-first prototype for a cloud kitchen or small food
 - Accepts CSV and Excel uploads with a review-text column (`review`, `review_text`, `text`, `comment`, or `feedback`).
 - Normalizes optional rating, date, source/platform, and dish columns.
 - Removes exact duplicate review/rating pairs and reports the number removed.
-- Applies transparent rating-assisted sentiment labels and inspectable keyword-based theme tags.
+- Applies transparent rating-assisted sentiment labels and inspectable keyword-based theme tags.\n- Uses explicit keyword rules for specific complaint types. These are review-triage signals—not a trained food-quality model—and require human inspection.
 - Calculates counts, rating averages, and sentiment/theme breakdowns in Python. A review can belong to multiple themes.
-- Produces evidence-linked findings with excerpts from the input dataset.
-- Optionally asks an LLM for qualitative observations. Numeric metrics remain calculated locally; the AI output is labelled as an interpretation to be checked.
+- Produces evidence-linked findings with excerpts from the input dataset.\n- Compares dishes using review count, average rating and sentiment share; it withholds a 'best dish' call until there are at least three rated reviews.\n- Detects specific repeated complaints such as too salty, needs more salt, too spicy, bland seasoning, oily, cold, stale, small portion, packaging leaks and late delivery.\n- Creates dish-specific improvement suggestions and shows the original review excerpts behind each suggestion.\n- Shows validation/cleaning/analysis progress after the file has reached the app, followed by an explicit READY status.
+- Offers an OpenAI-powered chat tab for natural-language questions about the uploaded reviews. Numeric metrics remain calculated locally; the AI is given aggregated results and a bounded set of review evidence, and is instructed to say when the data is insufficient.\n- Optionally asks an LLM for qualitative observations. Numeric metrics remain calculated locally; AI output is labelled as an interpretation to be checked.
 - Stores accept/reject/needs-more-evidence decisions and review-level corrections in a local SQLite database.
 - Generates a self-contained HTML customer trust page using selected themes and review excerpts from the uploaded dataset.
 
@@ -52,7 +52,7 @@ streamlit run app.py
 
 ## Optional AI integration
 
-The app works without an API key. To enable the AI narrative feature, set an OpenAI API key in your shell before launching the app.
+The app works without an API key using transparent local analysis. To enable **Ask KitchenVoice** and AI observations, either paste your OpenAI API key into the password field in the left sidebar while the app is running, or set an environment variable before launch.
 
 PowerShell:
 
@@ -62,7 +62,7 @@ $env:OPENAI_MODEL="gpt-4o-mini"
 streamlit run app.py
 ```
 
-Do not commit API keys, `.env` files, or Streamlit secrets to GitHub. The deterministic local analysis still works when the key is absent.
+Do not commit API keys, `.env` files, or Streamlit secrets to GitHub. The sidebar key is kept only in the current Streamlit session and is not written to the project or SQLite database. OpenAI API usage is billed separately from a ChatGPT subscription. The deterministic local analysis still works when the key is absent.
 
 ## Expected input format
 
@@ -108,7 +108,7 @@ pytest -q
 
 - Do not upload personal or sensitive customer information unless you have a lawful basis and permission to process it. Remove names, phone numbers, addresses, and order identifiers first.
 - The application does not scrape Zomato or bypass platform access controls. Supply an export or dataset you are authorised to use.
-- Theme classification is keyword-based, not a validated ML classifier. Inspect false positives and missed themes before relying on it.
+- Theme and issue classification is keyword-based, not a validated ML classifier. It may miss spelling variations, sarcasm, Hindi/Hinglish phrasing or context. Inspect false positives and missed issues before relying on it.\n- Streamlit handles the browser-to-app file transfer. KitchenVoice displays progress for validation, cleaning, classification and summary preparation after the file has arrived; this is not a byte-by-byte network upload meter.\n- Dish rankings are evidence summaries, not proof of overall quality. The current minimum is three rated reviews per dish; larger samples are better.
 - Ratings influence sentiment when present. A 4–5 rating is labelled positive even if the text contains a complaint; inspect rating/text disagreements.
 - The optional LLM sees a bounded set of review excerpts and may still make mistakes. Verify every interpretation against the underlying reviews.
 - Testimonials in the generated page are excerpts from input records. Confirm publication permission and platform terms before publishing them.
