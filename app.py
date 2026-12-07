@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 
@@ -8,8 +9,12 @@ import plotly.express as px
 import streamlit as st
 import streamlit.components.v1 as components
 
-from src.ai_assistant import generate_ai_observations
-from src.analysis import analyze_reviews, build_insights, clean_reviews, sentiment_counts, theme_summary
+from src.ai_assistant import answer_review_question, generate_ai_observations
+from src.analysis import (
+    analyze_reviews, best_product, build_insights, clean_reviews,
+    improvement_recommendations, issue_summary, product_issue_summary,
+    product_summary, sentiment_counts, theme_summary,
+)
 from src.landing_page import generate_landing_page
 from src.storage import (
     export_decisions_markdown,
@@ -45,9 +50,21 @@ def load_sample() -> pd.DataFrame:
     return pd.read_csv(SAMPLE_PATH)
 
 
-def set_data(raw: pd.DataFrame, label: str) -> None:
+def set_data(raw: pd.DataFrame, label: str, progress_callback=None) -> None:
+    def report(percent: int, message: str) -> None:
+        if progress_callback:
+            progress_callback(percent, message)
+
+    report(8, "Checking the uploaded file and review columns…")
     cleaned = clean_reviews(raw)
+    report(28, f"Cleaning complete — {len(cleaned)} usable reviews found.")
     analysed_frame = analyze_reviews(cleaned)
+    report(55, "Classifying sentiment, dishes and specific food-quality issues…")
+    # Pre-calculate key summaries so the app only marks the dataset ready after checks finish.
+    product_summary(analysed_frame)
+    issue_summary(analysed_frame)
+    build_insights(analysed_frame)
+    report(82, "Calculating menu performance and evidence-backed recommendations…")
     # Re-apply saved human corrections when the same review text is uploaded again.
     saved_corrections = {row["review_id"]: row["corrected_themes"] for row in get_corrections()}
     for row_index, row in analysed_frame.iterrows():
@@ -59,8 +76,14 @@ def set_data(raw: pd.DataFrame, label: str) -> None:
     st.session_state["analysed"] = analysed_frame
     st.session_state["data_label"] = label
     st.session_state["duplicates_removed"] = cleaned.attrs.get("duplicates_removed", 0)
+    st.session_state["rows_received"] = cleaned.attrs.get("rows_received", len(raw))
+    st.session_state["rows_ready"] = len(analysed_frame)
+    st.session_state["data_ready"] = True
+    st.session_state["chat_history"] = []
     st.session_state.pop("ai_observations", None)
     st.session_state.pop("ai_caveats", None)
+    st.session_state.pop("generated_page", None)
+    report(100, "Dataset ready — analysis and dish-level checks are complete.")
 
 
 if "analysed" not in st.session_state:
@@ -72,24 +95,53 @@ with st.sidebar:
     st.divider()
     uploaded = st.file_uploader("Upload reviews (CSV or Excel)", type=["csv", "xlsx"])
     if uploaded is not None:
-        try:
-            raw_uploaded = pd.read_csv(uploaded) if uploaded.name.lower().endswith(".csv") else pd.read_excel(uploaded)
-            set_data(raw_uploaded, f"Uploaded: {uploaded.name}")
-            st.success("Reviews loaded and analysed.")
-        except Exception as exc:
-            st.error(str(exc))
+        payload = uploaded.getvalue()
+        upload_signature = hashlib.sha256(payload).hexdigest()
+        st.caption(f"File received: {uploaded.name} · {len(payload) / 1024:.1f} KB")
+        if st.session_state.get("upload_signature") != upload_signature:
+            status = st.status("File received — preparing your review analysis…", expanded=True)
+            progress_bar = st.progress(0, text="Starting validation…")
+            try:
+                if uploaded.name.lower().endswith(".csv"):
+                    raw_uploaded = pd.read_csv(uploaded)
+                else:
+                    raw_uploaded = pd.read_excel(uploaded, sheet_name=0)
+                set_data(
+                    raw_uploaded,
+                    f"Uploaded: {uploaded.name}",
+                    progress_callback=lambda value, message: progress_bar.progress(value, text=message),
+                )
+                st.session_state["upload_signature"] = upload_signature
+                status.update(label="Dataset ready for analysis", state="complete", expanded=False)
+                st.success(f"Ready: {len(st.session_state['analysed'])} unique reviews analysed.")
+            except Exception as exc:
+                status.update(label="Upload could not be analysed", state="error", expanded=True)
+                st.error(str(exc))
     if st.button("Load sample dataset", use_container_width=True):
         set_data(load_sample(), "Synthetic demo dataset")
+        st.session_state["upload_signature"] = st.session_state.get("upload_signature", "")
     st.divider()
     st.caption("Analysis mode")
     st.write("**Transparent local analysis** is always available.")
-    st.write("**Optional AI narrative:** " + ("API key detected" if os.getenv("OPENAI_API_KEY") else "API key not configured"))
-    st.caption("Demo reviews are fictional examples, not real Zomato customer feedback.")
+    key_default = st.session_state.get("openai_api_key_input", os.getenv("OPENAI_API_KEY", ""))
+    api_key_input = st.text_input(
+        "OpenAI API key (optional)",
+        value=key_default,
+        type="password",
+        help="Used only in this running app session. It is not saved to the project or database.",
+    )
+    active_api_key = api_key_input.strip() or os.getenv("OPENAI_API_KEY", "")
+    st.session_state["active_openai_api_key"] = active_api_key
+    st.write("**ChatGPT connection:** " + ("API key available" if active_api_key else "Not connected yet"))
+    st.caption("The file uploader confirms transfer before this app displays the review-processing progress. Demo reviews are fictional, not real Zomato feedback.")
 
 analysed = st.session_state["analysed"]
 insights = build_insights(analysed)
 summary = theme_summary(analysed)
 counts = sentiment_counts(analysed)
+products = product_summary(analysed)
+issues = issue_summary(analysed)
+recommendations = improvement_recommendations(analysed)
 
 st.markdown('<div class="hero-kicker">CUSTOMER RESEARCH FOR INDEPENDENT FOOD BUSINESSES</div>', unsafe_allow_html=True)
 st.title("KitchenVoice AI")
@@ -99,9 +151,14 @@ with meta_col:
     st.caption(f"Dataset: **{st.session_state['data_label']}** · {len(analysed)} unique reviews")
 with duplicate_col:
     st.caption(f"Exact duplicates removed: {st.session_state.get('duplicates_removed', 0)}")
+if st.session_state.get("data_ready"):
+    st.success(
+        f"Dataset status: READY · {st.session_state.get('rows_ready', len(analysed))} unique reviews processed "
+        f"from {st.session_state.get('rows_received', len(analysed))} uploaded rows."
+    )
 
-overview_tab, insights_tab, reviews_tab, decisions_tab, trust_tab = st.tabs(
-    ["Overview", "AI & insights", "Review explorer", "Human decisions", "Trust page"]
+overview_tab, menu_tab, insights_tab, reviews_tab, chat_tab, decisions_tab, trust_tab = st.tabs(
+    ["Overview", "Menu & quality", "AI insights", "Review explorer", "Ask KitchenVoice", "Human decisions", "Trust page"]
 )
 
 with overview_tab:
@@ -139,6 +196,83 @@ with overview_tab:
     st.dataframe(display_summary, use_container_width=True, hide_index=True)
     st.caption("Reviews can mention multiple themes, so theme counts may add up to more than the total number of reviews.")
 
+with menu_tab:
+    st.subheader("Menu performance")
+    st.write("Compare dishes separately. A dish is only ranked as a best performer when it has at least three rated reviews.")
+    best = best_product(analysed, min_reviews=3)
+    attention = products[products["status"] == "Needs attention"]
+    best_col, attention_col, issue_col = st.columns(3)
+    with best_col:
+        if best:
+            st.metric("Best-supported dish", str(best["product"]), f"{best['avg_rating']:.2f}/5 · {int(best['reviews'])} reviews")
+        else:
+            st.metric("Best-supported dish", "Not enough data", "Need 3+ rated reviews per dish")
+    with attention_col:
+        st.metric("Dishes needing attention", int(len(attention)))
+    with issue_col:
+        st.metric("Recurring issue types", int(len(issues)))
+
+    st.subheader("Dish-by-dish scorecard")
+    product_display = products.copy()
+    if not product_display.empty:
+        st.dataframe(product_display, use_container_width=True, hide_index=True)
+        st.caption("Status is a triage signal, not a definitive product judgement. Always inspect sample size and original reviews.")
+    else:
+        st.info("Add a dish/product column to your review file to compare menu items.")
+
+    st.divider()
+    st.subheader("What should the kitchen improve?")
+    st.write("These are repeated complaint patterns from the uploaded reviews, grouped by the dish they refer to.")
+    if recommendations:
+        for rec in recommendations:
+            with st.container(border=True):
+                priority = "🔴 High" if rec["priority"] == "High" else "🟠 Medium"
+                st.markdown(f"**{rec['product']} · {rec['issue']}**")
+                st.caption(f"{priority} priority · {rec['reviews']} review(s) · {rec['share']:.1f}% of uploaded reviews")
+                st.write(rec["action"])
+                with st.expander("Read review evidence"):
+                    for example in rec["evidence"]:
+                        st.markdown(f"> {example}")
+    else:
+        st.success("No issue has appeared in two or more reviews. Keep monitoring individual feedback.")
+
+    st.divider()
+    st.subheader("Investigate one dish")
+    available_products = sorted(products["product"].dropna().astype(str).unique().tolist()) if not products.empty else []
+    if available_products:
+        selected_product = st.selectbox("Select a dish", available_products, key="menu_product_filter")
+        selected_product_issues = product_issue_summary(analysed, selected_product)
+        selected_product_row = products[products["product"] == selected_product]
+        if not selected_product_row.empty:
+            row = selected_product_row.iloc[0]
+            m1, m2, m3 = st.columns(3)
+            m1.metric("Reviews", int(row["reviews"]))
+            m2.metric("Average rating", f"{row['avg_rating']:.2f}/5" if pd.notna(row["avg_rating"]) else "No ratings")
+            m3.metric("Negative review share", f"{row['negative_share']:.1f}%")
+        if selected_product_issues.empty:
+            st.success("No specific recurring complaint was detected for this dish.")
+        else:
+            st.dataframe(selected_product_issues[["issue", "reviews"]], use_container_width=True, hide_index=True)
+            for _, issue_row in selected_product_issues.iterrows():
+                with st.expander(f"{issue_row['issue']} · {issue_row['reviews']} review(s)"):
+                    for example in issue_row["examples"]:
+                        st.markdown(f"> {example}")
+    else:
+        st.info("Dish-level analysis needs a column named item, dish, product, or menu_item.")
+
+    st.divider()
+    st.subheader("Food quality checks")
+    quality_issues = issues[issues["issue"].isin([
+        "Too salty", "Needs more salt", "Too spicy", "Needs more spice",
+        "Bland / weak seasoning", "Too oily / greasy", "Stale / not fresh",
+        "Undercooked / overcooked", "Food arrived cold",
+    ])] if not issues.empty else issues
+    if quality_issues.empty:
+        st.info("No repeated food-quality complaint was detected in this dataset. This does not prove that every dish is problem-free.")
+    else:
+        st.dataframe(quality_issues[["issue", "reviews", "products"]], use_container_width=True, hide_index=True)
+        st.caption("Salt, spice, freshness and cooking complaints are tracked as separate issue types. Positive mentions such as 'salt level was perfect' are not treated as defects.")
+
 with insights_tab:
     st.subheader("Evidence-first findings")
     st.write("Counts and rating statistics are calculated by Python. Optional AI text is qualitative and must be checked by a person.")
@@ -157,7 +291,9 @@ with insights_tab:
     if st.button("Generate AI observations", type="primary", disabled=not bool(os.getenv("OPENAI_API_KEY"))):
         with st.spinner("Reviewing evidence..."):
             try:
-                observation_text, caveats = generate_ai_observations(analysed, insights)
+                observation_text, caveats = generate_ai_observations(
+                    analysed, insights, api_key=st.session_state.get("active_openai_api_key")
+                )
                 st.session_state["ai_observations"] = observation_text
                 st.session_state["ai_caveats"] = caveats
             except Exception as exc:
@@ -181,10 +317,45 @@ with reviews_tab:
     if theme_filter:
         filtered = filtered[filtered["themes"].apply(lambda tags: any(theme in tags for theme in theme_filter))]
     st.caption(f"Showing {len(filtered)} of {len(analysed)} reviews")
-    st.dataframe(filtered[["review_id", "review", "rating", "sentiment", "theme_labels", "source", "item"]],
+    st.dataframe(filtered[["review_id", "review", "rating", "sentiment", "theme_labels", "issue_labels", "source", "item"]],
                  use_container_width=True, hide_index=True)
     st.download_button("Download analysed reviews (CSV)", filtered.drop(columns=["themes"]).to_csv(index=False).encode("utf-8"),
                        "kitchenvoice_analysed_reviews.csv", "text/csv")
+
+with chat_tab:
+    st.subheader("Ask KitchenVoice about your customers")
+    st.write("Ask questions in plain English. Answers use the uploaded review data, dish scorecard and recurring issue summaries.")
+    if not st.session_state.get("active_openai_api_key"):
+        st.warning("Connect the OpenAI API to enable chat. Add your API key in the left sidebar under OpenAI API key.")
+        st.code('$env:OPENAI_API_KEY="your-api-key"\nstreamlit run app.py', language="powershell")
+        st.caption("You can also paste the key into the password field in the sidebar; it is kept only in this app session.")
+    else:
+        if "chat_history" not in st.session_state:
+            st.session_state["chat_history"] = []
+        for message in st.session_state["chat_history"]:
+            with st.chat_message(message["role"]):
+                st.markdown(message["content"])
+        prompt = st.chat_input("Ask: Which dish needs the most attention and why?")
+        if prompt:
+            history_for_context = list(st.session_state["chat_history"])
+            st.session_state["chat_history"].append({"role": "user", "content": prompt})
+            with st.chat_message("user"):
+                st.markdown(prompt)
+            with st.chat_message("assistant"):
+                with st.spinner("Checking your review evidence…"):
+                    try:
+                        answer = answer_review_question(
+                            prompt, analysed, history_for_context,
+                            api_key=st.session_state.get("active_openai_api_key"),
+                        )
+                        st.markdown(answer)
+                        st.session_state["chat_history"].append({"role": "assistant", "content": answer})
+                    except Exception as exc:
+                        st.error(f"Chat request failed: {exc}")
+            st.caption("KitchenVoice AI can still be wrong. Check important claims against the original reviews.")
+        if st.button("Clear chat history"):
+            st.session_state["chat_history"] = []
+            st.rerun()
 
 with decisions_tab:
     st.subheader("Human review: accept, reject, or revise")
@@ -256,4 +427,4 @@ with trust_tab:
         st.warning("Before publishing: confirm every statement, obtain permission for testimonial use, and replace the demo kitchen details.")
 
 st.divider()
-st.caption("KitchenVoice AI · Evidence-first prototype · Synthetic demo reviews are clearly labelled. Review all outputs before using them with customers.")
+st.caption("KitchenVoice AI · Evidence-first prototype · Dish and issue classifications are rule-based signals; review the quoted evidence before changing a recipe or operation.")
