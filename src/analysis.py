@@ -292,6 +292,55 @@ def improvement_recommendations(analysed: pd.DataFrame, min_mentions: int = 2) -
     return sorted(recommendations, key=lambda item: (item["priority"] != "High", -item["reviews"], item["product"]))
 
 
+POSITIVE_ASPECT_PATTERNS: dict[str, tuple[str, ...]] = {
+    "Food taste & freshness": ("delicious", "tasty", "great taste", "fresh ingredients", "homemade taste", "homemade flavour", "homemade flavor", "balanced flavour", "balanced flavor", "loved the flavour", "loved the flavor", "full of flavour", "full of flavor"),
+    "Packaging quality": ("packaging was neat", "nicely packed", "packed well", "sealed well", "clean container", "containers were properly sealed", "packaging was excellent"),
+    "Portion satisfaction": ("generous portion", "generous serving", "good portion", "good quantity", "enough quantity", "portion size was filling", "filling portion"),
+    "Value for money": ("worth the money", "worth the price", "good value", "price felt fair", "fair price", "value for money", "affordable"),
+    "Helpful service": ("helpful staff", "staff was helpful", "staff were helpful", "polite service", "great service", "resolved my issue", "responded politely"),
+    "Delivery experience": ("arrived on time", "delivered on time", "quick delivery", "delivery was quick", "came on time"),
+}
+
+
+def classify_positive_aspects(review: str) -> list[str]:
+    """Find explicit praise phrases; do not infer praise from a high star rating alone."""
+    text = re.sub(r"\\s+", " ", str(review).lower()).strip()
+    problems = set(classify_issues(text))
+    aspect_blockers = {
+        "Food taste & freshness": {"Too salty", "Needs more salt", "Too spicy", "Needs more spice", "Bland / weak seasoning", "Too oily / greasy", "Stale / not fresh", "Undercooked / overcooked"},
+        "Packaging quality": {"Packaging leak / damage"},
+        "Portion satisfaction": {"Small portion"},
+        "Value for money": {"Poor value / expensive"},
+        "Delivery experience": {"Late delivery", "Food arrived cold"},
+    }
+    aspects = []
+    for aspect, phrases in POSITIVE_ASPECT_PATTERNS.items():
+        if problems.intersection(aspect_blockers.get(aspect, set())):
+            continue
+        if any(_matches(text, phrase) for phrase in phrases):
+            aspects.append(aspect)
+    return aspects
+
+
+def product_strength_summary(analysed: pd.DataFrame) -> pd.DataFrame:
+    """Summarise explicit customer praise per dish, with review evidence."""
+    records = []
+    for _, row in analysed.iterrows():
+        rating = row.get("rating")
+        is_positive = (not pd.isna(rating) and float(rating) >= 4) or (pd.isna(rating) and row.get("sentiment") == "Positive")
+        if not is_positive:
+            continue
+        for aspect in classify_positive_aspects(row["review"]):
+            records.append({"product": row.get("item", "Not specified"), "aspect": aspect, "review_id": row["review_id"], "review": row["review"]})
+    if not records:
+        return pd.DataFrame(columns=["product", "aspect", "reviews", "examples"])
+    frame = pd.DataFrame(records).drop_duplicates(["product", "aspect", "review_id"])
+    result = []
+    for (product, aspect), group in frame.groupby(["product", "aspect"]):
+        result.append({"product": product, "aspect": aspect, "reviews": int(group["review_id"].nunique()), "examples": group["review"].head(3).tolist()})
+    return pd.DataFrame(result).sort_values(["product", "reviews", "aspect"], ascending=[True, False, True]).reset_index(drop=True)
+
+
 def build_insights(analysed: pd.DataFrame) -> list[dict[str, Any]]:
     total = len(analysed)
     summary = theme_summary(analysed)
