@@ -4,7 +4,7 @@ import pytest
 from src.analysis import (
     analyze_reviews, best_product, build_insights, clean_reviews,
     classify_issues, classify_sentiment, classify_themes,
-    improvement_recommendations, product_issue_summary, product_summary,
+    improvement_recommendations, product_issue_summary, product_strength_summary, product_summary,
     theme_summary,
 )
 from src.landing_page import generate_landing_page
@@ -95,3 +95,21 @@ def test_product_ranking_and_recommendation_are_dish_specific():
     recommendations = improvement_recommendations(analysed)
     assert recommendations[0]["product"] == "Dal fry"
     assert recommendations[0]["issue"] == "Too salty"
+
+def test_positive_strengths_are_explicit_and_dish_specific():
+    raw = pd.DataFrame({
+        "review": [
+            "Delicious and fresh food, loved the homemade taste.",
+            "The salt level was perfect and the spice level was perfect.",
+            "The dal fry was too salty.",
+        ],
+        "rating": [5, 5, 2],
+        "item": ["Paneer bowl", "Paneer bowl", "Dal fry"],
+    })
+    analysed = analyze_reviews(clean_reviews(raw))
+    strengths = product_strength_summary(analysed)
+    paneer_aspects = set(strengths[strengths["product"] == "Paneer bowl"]["aspect"])
+    assert "Food taste & freshness" in paneer_aspects
+    assert "Seasoning balance" in paneer_aspects
+    assert strengths[strengths["product"] == "Dal fry"].empty
+
