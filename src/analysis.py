@@ -24,16 +24,16 @@ NEGATIVE_WORDS = {"bad", "bland", "cold", "disappointed", "disappointing", "expe
 
 # These issue labels describe problems, rather than merely topics mentioned.
 ISSUE_PATTERNS: dict[str, tuple[str, ...]] = {
-    "Too salty": ("too salty", "very salty", "over salted", "oversalted", "excess salt", "excessive salt", "salty"),
-    "Needs more salt": ("needs more salt", "need more salt", "not enough salt", "no salt", "less salt", "under salted", "undersalted", "saltless", "not salty enough", "lacks salt", "add salt"),
-    "Too spicy": ("too spicy", "very spicy", "overly spicy", "too much chilli", "too much chili", "too hot"),
+    "Too salty": ("too salty", "very salty", "over salted", "oversalted", "excess salt", "excessive salt", "less salt", "too much salt", "salty"),
+    "Needs more salt": ("needs more salt", "need more salt", "not enough salt", "no salt", "under salted", "undersalted", "saltless", "not salty enough", "lacks salt", "add salt"),
+    "Too spicy": ("too spicy", "very spicy", "overly spicy", "too much chilli", "too much chili"),
     "Needs more spice": ("not spicy enough", "not spicy", "too mild", "needs more spice", "bland spice"),
     "Bland / weak seasoning": ("bland", "no flavour", "no flavor", "lacks flavour", "lacks flavor", "needs seasoning", "tasteless", "not seasoned"),
     "Too oily / greasy": ("too oily", "oily", "greasy", "too much oil", "excess oil"),
     "Food arrived cold": ("arrived cold", "food was cold", "food arrived cold", "got cold", "was cold", "not hot"),
     "Stale / not fresh": ("stale", "not fresh", "old ingredients", "smelled off", "smells off"),
     "Undercooked / overcooked": ("undercooked", "under cooked", "raw inside", "overcooked", "over cooked", "burnt", "burned"),
-    "Small portion": ("small portion", "portion was small", "quantity was less", "less quantity", "not enough quantity", "too little food", "serving was small"),
+    "Small portion": ("small portion", "portion was small", "portion size felt small", "portion size was small", "quantity was less", "less quantity", "not enough quantity", "too little food", "serving was small", "expected more quantity", "expected more food"),
     "Poor value / expensive": ("too expensive", "very expensive", "overpriced", "not worth the price", "not worth the cost", "costly for", "price is high", "expensive for"),
     "Packaging leak / damage": ("packaging leaked", "container leaked", "box leaked", "leaked in the bag", "spilled in the bag", "lid opened", "container opened", "packaging could be stronger"),
     "Late delivery": ("delivery was late", "delivered late", "arrived late", "delivery delayed", "delivery was delayed", "late delivery", "delay again", "almost an hour late"),
