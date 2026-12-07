@@ -13,7 +13,7 @@ from src.ai_assistant import answer_review_question, generate_ai_observations
 from src.analysis import (
     analyze_reviews, best_product, build_insights, clean_reviews,
     improvement_recommendations, issue_summary, product_issue_summary,
-    product_summary, sentiment_counts, theme_summary,
+    product_strength_summary, product_summary, sentiment_counts, theme_summary,
 )
 from src.landing_page import generate_landing_page
 from src.storage import (
