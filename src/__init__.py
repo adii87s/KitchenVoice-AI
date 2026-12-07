@@ -1,0 +1,1 @@
+"""KitchenVoice AI application package."""
