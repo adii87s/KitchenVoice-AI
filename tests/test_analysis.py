@@ -1,7 +1,12 @@
 import pandas as pd
 import pytest
 
-from src.analysis import analyze_reviews, build_insights, clean_reviews, classify_sentiment, classify_themes, theme_summary
+from src.analysis import (
+    analyze_reviews, best_product, build_insights, clean_reviews,
+    classify_issues, classify_sentiment, classify_themes,
+    improvement_recommendations, product_issue_summary, product_summary,
+    theme_summary,
+)
 from src.landing_page import generate_landing_page
 
 
@@ -59,3 +64,34 @@ def test_reviews_without_ratings_are_supported():
     analysed = analyze_reviews(cleaned)
     assert analysed["rating"].isna().all()
     assert set(analysed["sentiment"]).issubset({"Positive", "Neutral", "Negative"})
+
+
+def test_specific_salt_issues_are_separated_and_positive_mentions_not_flagged():
+    assert classify_issues("The biryani was too salty.") == ["Too salty"]
+    assert classify_issues("The curry needs more salt.") == ["Needs more salt"]
+    assert classify_issues("The salt level was perfect and it was not too salty.") == []
+
+
+def test_product_ranking_and_recommendation_are_dish_specific():
+    raw = pd.DataFrame({
+        "review": [
+            "Fresh and delicious flavour", "Really tasty and fresh", "Loved the food",
+            "The curry was too salty", "This dish was too salty", "Too salty for my taste",
+        ],
+        "rating": [5, 5, 5, 2, 2, 1],
+        "item": ["Paneer bowl", "Paneer bowl", "Paneer bowl", "Dal fry", "Dal fry", "Dal fry"],
+    })
+    analysed = analyze_reviews(clean_reviews(raw))
+    performance = product_summary(analysed)
+    assert performance.iloc[0]["product"] == "Paneer bowl"
+    assert performance[performance["product"] == "Dal fry"].iloc[0]["status"] == "Needs attention"
+    assert best_product(analysed)["product"] == "Paneer bowl"
+
+    dish_issues = product_issue_summary(analysed, "Dal fry")
+    assert len(dish_issues) == 1
+    assert dish_issues.iloc[0]["issue"] == "Too salty"
+    assert int(dish_issues.iloc[0]["reviews"]) == 3
+
+    recommendations = improvement_recommendations(analysed)
+    assert recommendations[0]["product"] == "Dal fry"
+    assert recommendations[0]["issue"] == "Too salty"
