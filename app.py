@@ -288,7 +288,7 @@ with insights_tab:
     st.divider()
     st.subheader("Ask AI to interpret the evidence")
     st.caption("Requires OPENAI_API_KEY. The AI receives a bounded sample and measured findings; it does not calculate dashboard metrics.")
-    if st.button("Generate AI observations", type="primary", disabled=not bool(os.getenv("OPENAI_API_KEY"))):
+    if st.button("Generate AI observations", type="primary", disabled=not bool(st.session_state.get("active_openai_api_key"))):
         with st.spinner("Reviewing evidence..."):
             try:
                 observation_text, caveats = generate_ai_observations(
