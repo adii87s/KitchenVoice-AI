@@ -52,7 +52,7 @@ streamlit run app.py
 
 ## Optional AI integration
 
-The app works without an API key using transparent local analysis. To enable **Ask KitchenVoice** and AI observations, either paste your OpenAI API key into the password field in the left sidebar while the app is running, or set an environment variable before launch.
+The app works without an API key using transparent local analysis. To enable **Ask KitchenVoice** and AI observations, configure an OpenAI API key outside the app interface using an environment variable or Streamlit secrets.
 
 PowerShell:
 
