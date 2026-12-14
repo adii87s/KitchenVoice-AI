@@ -120,20 +120,17 @@ with st.sidebar:
     if st.button("Load sample dataset", use_container_width=True):
         set_data(load_sample(), "Synthetic demo dataset")
         st.session_state["upload_signature"] = st.session_state.get("upload_signature", "")
-    st.divider()
-    st.caption("Analysis mode")
-    st.write("**Transparent local analysis** is always available.")
-    key_default = st.session_state.get("openai_api_key_input", os.getenv("OPENAI_API_KEY", ""))
-    api_key_input = st.text_input(
-        "OpenAI API key (optional)",
-        value=key_default,
-        type="password",
-        help="Used only in this running app session. It is not saved to the project or database.",
-    )
-    active_api_key = api_key_input.strip() or os.getenv("OPENAI_API_KEY", "")
-    st.session_state["active_openai_api_key"] = active_api_key
-    st.write("**ChatGPT connection:** " + ("API key available" if active_api_key else "Not connected yet"))
-    st.caption("The file uploader confirms transfer before this app displays the review-processing progress. Demo reviews are fictional, not real Zomato feedback.")
+    st.caption("Upload a CSV or Excel file to analyse customer feedback.")
+
+# API credentials are configured outside the UI (environment variable or Streamlit secrets).
+# This keeps secrets out of the sidebar and out of the repository.
+try:
+    configured_api_key = st.secrets.get("OPENAI_API_KEY", "")
+except Exception:
+    configured_api_key = ""
+st.session_state["active_openai_api_key"] = (
+    os.getenv("OPENAI_API_KEY", "").strip() or str(configured_api_key).strip()
+)
 
 analysed = st.session_state["analysed"]
 insights = build_insights(analysed)
