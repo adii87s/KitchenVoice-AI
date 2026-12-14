@@ -2,7 +2,7 @@
 
 **Turn customer reviews into better decisions and clearer customer trust.**
 
-KitchenVoice AI is an evidence-first review intelligence prototype for a cloud kitchen or small food business. Upload a CSV/Excel file, watch the post-upload processing stages, compare menu items, identify repeated food-quality issues (including salt and seasoning feedback), inspect review evidence, chat with an OpenAI-powered assistant, record human corrections, and generate a one-page customer-facing HTML page.
+KitchenVoice AI is an evidence-first review intelligence prototype for a cloud kitchen or small food business. Upload a CSV/Excel file, watch the post-upload processing stages, compare menu items, identify repeated food-quality issues (including salt and seasoning feedback), inspect review evidence, record human corrections, and generate a one-page customer-facing HTML page.
 
 > **Important demo-data note:** `data/sample_reviews.csv` contains fictional sample reviews created only to demonstrate the workflow. They are not Zomato reviews and must never be presented as real customer feedback. Replace them with reviews you have permission to use before making business claims.
 
@@ -14,7 +14,7 @@ KitchenVoice AI is an evidence-first review intelligence prototype for a cloud k
 - Applies transparent rating-assisted sentiment labels and inspectable keyword-based theme tags.\n- Uses explicit keyword rules for specific complaint types. These are review-triage signals—not a trained food-quality model—and require human inspection.
 - Calculates counts, rating averages, and sentiment/theme breakdowns in Python. A review can belong to multiple themes.
 - Produces evidence-linked findings with excerpts from the input dataset.\n- Compares dishes using review count, average rating and sentiment share; it withholds a 'best dish' call until there are at least three rated reviews.\n- Detects specific repeated complaints such as too salty, needs more salt, too spicy, bland seasoning, oily, cold, stale, small portion, packaging leaks and late delivery.\n- Creates dish-specific improvement suggestions and shows the original review excerpts behind each suggestion.\n- Shows validation/cleaning/analysis progress after the file has reached the app, followed by an explicit READY status.
-- Offers an OpenAI-powered chat tab for natural-language questions about the uploaded reviews. Numeric metrics remain calculated locally; the AI is given aggregated results and a bounded set of review evidence, and is instructed to say when the data is insufficient.\n- Optionally asks an LLM for qualitative observations. Numeric metrics remain calculated locally; AI output is labelled as an interpretation to be checked.
+- The interactive chat page is currently hidden from the application interface.\n- Optionally asks an LLM for qualitative observations. Numeric metrics remain calculated locally; AI output is labelled as an interpretation to be checked.
 - Stores accept/reject/needs-more-evidence decisions and review-level corrections in a local SQLite database.
 - Generates a self-contained HTML customer trust page using selected themes and review excerpts from the uploaded dataset.
 
@@ -52,7 +52,7 @@ streamlit run app.py
 
 ## Optional AI integration
 
-The app works without an API key using transparent local analysis. To enable **Ask KitchenVoice** and AI observations, configure an OpenAI API key outside the app interface using an environment variable or Streamlit secrets.
+The app works without an API key using transparent local analysis. To enable optional AI observations in the AI insights section, configure an OpenAI API key outside the app interface using an environment variable or Streamlit secrets.
 
 PowerShell:
 
@@ -62,7 +62,7 @@ $env:OPENAI_MODEL="gpt-4o-mini"
 streamlit run app.py
 ```
 
-Do not commit API keys, `.env` files, or Streamlit secrets to GitHub. The sidebar key is kept only in the current Streamlit session and is not written to the project or SQLite database. OpenAI API usage is billed separately from a ChatGPT subscription. The deterministic local analysis still works when the key is absent.
+Do not commit API keys, `.env` files, or Streamlit secrets to GitHub. OpenAI API usage is billed separately from a ChatGPT subscription. The deterministic local analysis still works when the key is absent.
 
 ## Expected input format
 
