@@ -158,9 +158,19 @@ if st.session_state.get("data_ready"):
         f"from {st.session_state.get('rows_received', len(analysed))} uploaded rows."
     )
 
-overview_tab, menu_tab, insights_tab, reviews_tab, chat_tab, decisions_tab, trust_tab = st.tabs(
-    ["Overview", "Menu & quality", "AI insights", "Review explorer", "Ask KitchenVoice", "Human decisions", "Trust page"]
-)
+chat_enabled = bool(st.session_state.get("active_openai_api_key"))
+tab_labels = ["Overview", "Menu & quality", "AI insights", "Review explorer"]
+if chat_enabled:
+    tab_labels.append("Ask KitchenVoice")
+tab_labels.extend(["Human decisions", "Trust page"])
+
+tab_objects = st.tabs(tab_labels)
+overview_tab, menu_tab, insights_tab, reviews_tab = tab_objects[:4]
+if chat_enabled:
+    chat_tab = tab_objects[4]
+    decisions_tab, trust_tab = tab_objects[5:7]
+else:
+    decisions_tab, trust_tab = tab_objects[4:6]
 
 with overview_tab:
     rated = analysed["rating"].dropna()
@@ -340,14 +350,10 @@ with reviews_tab:
     st.download_button("Download analysed reviews (CSV)", filtered.drop(columns=["themes"]).to_csv(index=False).encode("utf-8"),
                        "kitchenvoice_analysed_reviews.csv", "text/csv")
 
-with chat_tab:
-    st.subheader("Ask KitchenVoice about your customers")
-    st.write("Ask questions in plain English. Answers use the uploaded review data, dish scorecard and recurring issue summaries.")
-    if not st.session_state.get("active_openai_api_key"):
-        st.warning("Connect the OpenAI API to enable chat. Add your API key in the left sidebar under OpenAI API key.")
-        st.code('$env:OPENAI_API_KEY="your-api-key"\nstreamlit run app.py', language="powershell")
-        st.caption("You can also paste the key into the password field in the sidebar; it is kept only in this app session.")
-    else:
+if chat_enabled:
+    with chat_tab:
+        st.subheader("Ask KitchenVoice about your customers")
+        st.write("Ask questions in plain English. Answers use the uploaded review data, dish scorecard and recurring issue summaries.")
         if "chat_history" not in st.session_state:
             st.session_state["chat_history"] = []
         for message in st.session_state["chat_history"]:
